@@ -1,0 +1,583 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101b2c">
+  <title>Zero Leak Budget Audit Radar</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #172539;
+      --muted: #6a7889;
+      --line: #e4e9ef;
+      --paper: #ffffff;
+      --canvas: #f4f7fa;
+      --navy: #101b2c;
+      --navy-2: #1c2d43;
+      --teal: #087f78;
+      --teal-soft: #e3f5f1;
+      --amber: #a45d08;
+      --amber-soft: #fff3dc;
+      --red: #b23b43;
+      --red-soft: #fdebed;
+      --blue: #386fbd;
+      --blue-soft: #eaf2ff;
+      --shadow: 0 12px 32px rgba(24, 42, 64, .055);
+      font-family: Inter, "Segoe UI", Arial, sans-serif;
+      font-synthesis: none;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--canvas); color: var(--ink); }
+    button, input, select, textarea { font: inherit; }
+    button { cursor: pointer; }
+    .topbar { min-height: 76px; display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 14px max(24px, calc((100vw - 1440px) / 2)); background: var(--navy); color: #fff; }
+    .brand { display: flex; align-items: center; gap: 13px; min-width: 0; }
+    .radar-mark { position: relative; width: 42px; height: 42px; border: 1px solid rgba(138, 224, 212, .52); border-radius: 14px; display: grid; place-items: center; color: #72d5c5; background: rgba(14, 137, 127, .18); flex: none; }
+    .radar-mark::after { content: ""; position: absolute; inset: 2px; border: 1px solid rgba(114, 213, 197, .38); border-radius: 12px; animation: radar-pulse 3.2s ease-out infinite; pointer-events: none; }
+    .radar-mark svg { width: 25px; height: 25px; }
+    .radar-sweep { transform-box: view-box; transform-origin: 50% 50%; animation: radar-sweep 5s linear infinite; }
+    .brand-copy { min-width: 0; }
+    .brand-kicker { color: #9db1c4; font-size: 10px; font-weight: 800; letter-spacing: .17em; text-transform: uppercase; }
+    .brand h1 { margin: 3px 0 0; color: white; font-size: clamp(15px, 1.55vw, 21px); line-height: 1.15; letter-spacing: .045em; font-weight: 850; }
+    .top-actions { display: flex; align-items: center; justify-content: flex-end; gap: 10px; flex-wrap: wrap; }
+    .live-indicator { display: inline-flex; align-items: center; gap: 8px; color: #c5d4e1; font-size: 12px; white-space: nowrap; }
+    .live-dot { width: 8px; height: 8px; border-radius: 50%; background: #55d4a5; box-shadow: 0 0 0 4px rgba(85, 212, 165, .12); animation: live-pulse 2.2s ease-in-out infinite; }
+    .top-button { border: 1px solid #405168; background: #1b2b40; color: #eef5fa; padding: 9px 12px; border-radius: 9px; font-size: 12px; font-weight: 700; transition: .18s ease; }
+    .top-button:hover { background: #283c55; border-color: #61768e; }
+    .page { max-width: 1440px; margin: 0 auto; padding: 29px 28px 44px; }
+    .intro { display: flex; justify-content: space-between; align-items: end; gap: 24px; margin-bottom: 21px; }
+    .eyebrow { margin: 0 0 8px; color: var(--teal); font-size: 10px; font-weight: 850; letter-spacing: .16em; text-transform: uppercase; }
+    .intro h2 { margin: 0; font-size: clamp(23px, 2.4vw, 30px); letter-spacing: -.04em; }
+    .intro p { margin: 8px 0 0; max-width: 660px; color: var(--muted); font-size: 13px; line-height: 1.55; }
+    .date-pill { display: flex; align-items: center; gap: 8px; flex: none; color: #58677a; border: 1px solid var(--line); background: #fff; border-radius: 10px; padding: 9px 12px; font-size: 12px; font-weight: 700; box-shadow: 0 2px 8px rgba(20, 35, 50, .025); }
+    .date-pill svg { color: var(--teal); }
+    .metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 13px; margin-bottom: 18px; }
+    .metric { min-height: 112px; padding: 17px 18px; background: var(--paper); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow); position: relative; overflow: hidden; animation: rise-in .46s both; transition: transform .2s ease, box-shadow .2s ease; }
+    .metric:nth-child(2) { animation-delay: .05s; }
+    .metric:nth-child(3) { animation-delay: .1s; }
+    .metric:nth-child(4) { animation-delay: .15s; }
+    .metric:hover { transform: translateY(-3px); box-shadow: 0 16px 34px rgba(24, 42, 64, .1); }
+    .metric::after { content: ""; position: absolute; width: 88px; height: 88px; right: -36px; bottom: -43px; border-radius: 50%; background: var(--metric-tint, #edf4f4); }
+    .metric-label { position: relative; z-index: 1; display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 11px; font-weight: 750; }
+    .metric-icon { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 8px; color: var(--metric-color, var(--teal)); background: var(--metric-tint, var(--teal-soft)); }
+    .metric-icon svg { width: 15px; height: 15px; }
+    .metric-value { position: relative; z-index: 1; margin-top: 11px; color: var(--ink); font-size: clamp(21px, 2vw, 27px); letter-spacing: -.045em; font-weight: 850; }
+    .metric-value.value-pop { animation: value-pop .42s ease; }
+    .metric-note { position: relative; z-index: 1; margin-top: 4px; color: #8b97a5; font-size: 10px; }
+    .dashboard { display: grid; grid-template-columns: minmax(250px, .82fr) minmax(410px, 1.5fr) minmax(265px, .92fr); align-items: start; gap: 15px; }
+    .card { min-width: 0; overflow: hidden; background: var(--paper); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow); animation: rise-in .5s .12s both; transition: box-shadow .2s ease, border-color .2s ease; }
+    .card:hover { border-color: #d7e3e7; box-shadow: 0 16px 36px rgba(24, 42, 64, .08); }
+    .card-head { padding: 17px 18px 14px; border-bottom: 1px solid #edf0f4; }
+    .card-title-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .card-title { display: flex; align-items: center; gap: 9px; margin: 0; color: var(--ink); font-size: 14px; font-weight: 820; letter-spacing: -.01em; }
+    .title-icon { color: var(--teal); display: grid; place-items: center; }
+    .title-icon svg { width: 17px; height: 17px; }
+    .card-subtitle { margin: 6px 0 0 26px; color: #8994a2; font-size: 10px; line-height: 1.45; }
+    .card-body { padding: 16px 18px 18px; }
+    .field { margin-bottom: 12px; }
+    .field label, .budget-label { display: block; margin-bottom: 6px; color: #58677a; font-size: 10px; font-weight: 800; letter-spacing: .035em; }
+    .field input, .field select, .review-note, .new-category input { display: block; width: 100%; min-height: 39px; padding: 9px 10px; outline: none; border: 1px solid #dce3ea; border-radius: 8px; color: var(--ink); background: #fff; font-size: 12px; transition: border .15s, box-shadow .15s; }
+    .field input:focus, .field select:focus, .review-note:focus, .new-category input:focus { border-color: #4caaa1; box-shadow: 0 0 0 3px rgba(8, 127, 120, .1); }
+    .field input::placeholder { color: #a7b1bc; }
+    .two-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .amount-wrap { position: relative; }
+    .amount-prefix { position: absolute; top: 50%; left: 10px; transform: translateY(-50%); color: #778598; font-size: 12px; }
+    .amount-wrap input { padding-left: 25px; }
+    .primary-button { width: 100%; min-height: 41px; border: 0; border-radius: 9px; color: #fff; background: var(--teal); font-size: 12px; font-weight: 800; box-shadow: 0 5px 12px rgba(8, 127, 120, .16); transition: .18s ease; }
+    .primary-button:hover { background: #066c66; transform: translateY(-1px); }
+    .primary-button:active, .top-button:active, .secondary-button:active, .row-action:active, .review-actions button:active { transform: scale(.98); }
+    .helper { margin: 9px 0 0; color: #8d98a5; font-size: 10px; line-height: 1.5; }
+    .split-rule { height: 1px; margin: 16px 0 13px; background: #edf0f4; }
+    .secondary-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .secondary-button { min-height: 35px; border: 1px solid #dce3ea; border-radius: 8px; color: #53657a; background: white; font-size: 10px; font-weight: 750; transition: .15s ease; }
+    .secondary-button:hover { border-color: #9bb7c4; color: var(--teal); background: #f5fbfa; }
+    .hidden { display: none !important; }
+    .ledger-head { padding-bottom: 11px; }
+    .ledger-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 16px 0; }
+    .tabs { display: flex; gap: 4px; padding: 3px; border-radius: 9px; background: #f2f5f8; }
+    .tab { display: inline-flex; align-items: center; gap: 6px; padding: 7px 10px; border: 0; border-radius: 7px; color: #748194; background: transparent; font-size: 10px; font-weight: 800; white-space: nowrap; }
+    .tab.active { color: var(--ink); background: #fff; box-shadow: 0 1px 5px rgba(24, 40, 57, .09); }
+    .count { display: inline-grid; min-width: 17px; height: 17px; padding: 0 4px; place-items: center; border-radius: 6px; color: var(--red); background: var(--red-soft); font-size: 9px; }
+    .search-box { position: relative; width: 142px; flex: none; }
+    .search-box svg { position: absolute; top: 8px; left: 8px; color: #99a4b0; }
+    .search-box input { width: 100%; height: 31px; padding: 0 7px 0 27px; border: 1px solid #e0e6ec; outline: none; border-radius: 7px; font-size: 10px; }
+    .table-wrap { overflow-x: auto; padding: 10px 12px 4px; }
+    table { width: 100%; border-collapse: collapse; min-width: 460px; }
+    th { padding: 9px 7px; border-bottom: 1px solid #e7ecf1; color: #8994a2; text-align: left; font-size: 9px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; white-space: nowrap; }
+    td { padding: 11px 7px; border-bottom: 1px solid #f0f2f5; color: #425167; vertical-align: middle; font-size: 10px; }
+    tr:last-child td { border-bottom: 0; }
+    .claim-main { max-width: 146px; overflow: hidden; color: #253449; font-weight: 750; text-overflow: ellipsis; white-space: nowrap; }
+    .claim-meta { overflow: hidden; max-width: 146px; margin-top: 3px; color: #95a0ad; font-size: 9px; text-overflow: ellipsis; white-space: nowrap; }
+    .amount-cell { color: #243348; font-weight: 800; white-space: nowrap; }
+    .status { display: inline-flex; align-items: center; gap: 5px; padding: 5px 7px; border-radius: 20px; font-size: 9px; font-weight: 800; white-space: nowrap; }
+    .status::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
+    .status-approved { color: #08755d; background: #e5f6ef; }
+    .status-pending { color: #386fbd; background: var(--blue-soft); }
+    .status-disputed { color: #a45d08; background: var(--amber-soft); }
+    .status-rejected { color: #8e5960; background: #f6edef; }
+    .row-action { padding: 5px 7px; border: 1px solid #e1e7ed; border-radius: 6px; color: #53677b; background: #fff; font-size: 9px; font-weight: 800; white-space: nowrap; }
+    .row-action:hover { color: var(--teal); border-color: #94c9c3; }
+    .empty-state { display: grid; justify-items: center; padding: 34px 16px; color: #95a0ad; text-align: center; }
+    .empty-state svg { margin-bottom: 9px; color: #b1c4c8; }
+    .empty-state strong { color: #53657a; font-size: 12px; }
+    .empty-state span { margin-top: 5px; font-size: 10px; }
+    .ledger-footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 11px 17px; border-top: 1px solid #edf0f4; color: #8d98a5; font-size: 9px; }
+    .budget-total { color: #53657a; font-size: 10px; font-weight: 800; }
+    .budget-list { display: grid; gap: 17px; }
+    .budget-item { min-width: 0; }
+    .budget-line { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+    .budget-name { overflow: hidden; color: #3b4b60; font-size: 10px; font-weight: 750; text-overflow: ellipsis; white-space: nowrap; }
+    .budget-value { flex: none; color: #718094; font-size: 9px; font-weight: 700; }
+    .progress-track { height: 6px; margin: 7px 0 5px; overflow: hidden; border-radius: 6px; background: #edf1f4; }
+    .progress-fill { height: 100%; border-radius: 6px; background: #3aa495; transition: width .2s; }
+    .progress-fill.warn { background: #e1a34d; }
+    .progress-fill.over { background: #c74950; }
+    .budget-subline { display: flex; justify-content: space-between; color: #94a0ad; font-size: 9px; }
+    .budget-subline .over-label { color: var(--red); font-weight: 800; }
+    .category-form { display: grid; grid-template-columns: minmax(0, 1fr) 80px auto; gap: 6px; margin-top: 14px; padding-top: 13px; border-top: 1px solid #edf0f4; }
+    .category-form input { width: 100%; min-width: 0; height: 31px; padding: 0 7px; border: 1px solid #dce3ea; outline: none; border-radius: 7px; font-size: 9px; }
+    .category-form button { padding: 0 9px; border: 0; border-radius: 7px; color: white; background: var(--navy-2); font-size: 9px; font-weight: 750; }
+    .budget-footnote { margin: 12px 0 0; color: #929eab; font-size: 9px; line-height: 1.5; }
+    .review-list { display: grid; gap: 10px; }
+    .review-item { padding: 13px; border: 1px solid #f0dfbd; border-radius: 10px; background: #fffcf6; }
+    .review-top { display: flex; justify-content: space-between; gap: 8px; align-items: start; }
+    .review-title { color: #3a4553; font-size: 11px; font-weight: 800; }
+    .review-amount { flex: none; color: #28364a; font-size: 12px; font-weight: 850; }
+    .review-meta { margin-top: 4px; color: #8792a0; font-size: 9px; }
+    .flag-list { display: grid; gap: 5px; margin: 11px 0; padding: 0; list-style: none; }
+    .flag-list li { display: flex; gap: 6px; align-items: start; color: #9c5f10; font-size: 9px; line-height: 1.4; }
+    .flag-list li::before { content: "!"; display: grid; flex: none; width: 13px; height: 13px; place-items: center; border-radius: 50%; color: #a45d08; background: #f9e4bd; font-size: 8px; font-weight: 900; }
+    .review-note { min-height: 34px; resize: vertical; font-size: 10px; }
+    .review-actions { display: flex; gap: 7px; margin-top: 8px; }
+    .review-actions button { min-height: 31px; flex: 1; border-radius: 7px; font-size: 9px; font-weight: 800; }
+    .approve-button { border: 1px solid #b8e3d4; color: #08755d; background: #edf9f4; }
+    .approve-button:hover:not(:disabled) { background: #dff4ea; }
+    .reject-button { border: 1px solid #f0cfd2; color: #a33842; background: #fff5f5; }
+    .reject-button:hover { background: #fdebed; }
+    .approve-button:disabled { cursor: not-allowed; color: #9aa5af; border-color: #e4e8ec; background: #f3f5f7; }
+    .review-help { margin: 7px 0 0; color: #8994a2; font-size: 9px; line-height: 1.45; }
+    .review-panel { display: none; }
+    .review-panel.active { display: block; }
+    .ledger-panel.hidden { display: none; }
+    .toast { position: fixed; z-index: 10; right: 24px; bottom: 24px; max-width: min(390px, calc(100vw - 48px)); padding: 12px 15px; border: 1px solid #33485d; border-radius: 10px; color: white; background: var(--navy); box-shadow: 0 12px 35px rgba(10, 24, 39, .2); font-size: 12px; line-height: 1.45; opacity: 0; transform: translateY(10px); pointer-events: none; transition: .2s; }
+    .toast.show { opacity: 1; transform: translateY(0); }
+    .toast.error { border-color: #a93943; background: #792d35; }
+    .file-input { display: none; }
+    .footer { display: flex; justify-content: space-between; gap: 12px; margin-top: 17px; color: #94a0ad; font-size: 9px; }
+    .footer strong { color: #718094; font-weight: 750; }
+    .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+    @keyframes radar-sweep { to { transform: rotate(360deg); } }
+    @keyframes radar-pulse { 0% { opacity: .65; transform: scale(.9); } 72%, 100% { opacity: 0; transform: scale(1.45); } }
+    @keyframes live-pulse { 0%, 100% { box-shadow: 0 0 0 4px rgba(85, 212, 165, .12); } 50% { box-shadow: 0 0 0 7px rgba(85, 212, 165, .04); } }
+    @keyframes rise-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+    @keyframes value-pop { 0% { transform: translateY(3px); opacity: .55; } 100% { transform: translateY(0); opacity: 1; } }
+    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; } }
+    @media (max-width: 1120px) { .dashboard { grid-template-columns: minmax(250px, .82fr) minmax(400px, 1.5fr); } .budget-card { grid-column: 1 / -1; } .budget-list { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+    @media (max-width: 760px) { .topbar { padding: 12px 16px; align-items: flex-start; } .live-indicator { display: none; } .page { padding: 22px 15px 34px; } .intro { align-items: flex-start; flex-direction: column; gap: 13px; } .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; } .metric { min-height: 98px; padding: 14px; } .dashboard { grid-template-columns: 1fr; gap: 12px; } .budget-card { grid-column: auto; } .budget-list { grid-template-columns: repeat(2, minmax(0, 1fr)); } .ledger-toolbar { align-items: flex-start; flex-direction: column; } .search-box { width: 100%; } .search-box input { height: 35px; } .footer { flex-direction: column; } }
+    @media (max-width: 420px) { .topbar { flex-direction: column; } .top-actions { width: 100%; justify-content: flex-start; } .brand h1 { font-size: 15px; } .metric-value { font-size: 20px; } .budget-list { grid-template-columns: 1fr; } .category-form { grid-template-columns: minmax(0, 1fr) 68px auto; } }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="radar-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="8.8" stroke="currentColor" stroke-width="1.4" opacity=".7"/><circle cx="12" cy="12" r="5.2" stroke="currentColor" stroke-width="1.2" opacity=".6"/><path d="M12 12 18.7 5.3" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path class="radar-sweep" d="M12 12V3.2" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/></svg>
+      </div>
+      <div class="brand-copy">
+        <div class="brand-kicker">Prompt &amp; Build · Tech Relay Challenge</div>
+        <h1>ZERO LEAK BUDGET AUDIT RADAR</h1>
+      </div>
+    </div>
+    <div class="top-actions">
+      <span class="live-indicator"><span class="live-dot"></span>Deterministic checks active</span>
+      <button class="top-button" id="exportButton" type="button">Export CSV</button>
+      <button class="top-button" id="resetButton" type="button">Reset demo</button>
+    </div>
+  </header>
+
+  <main class="page">
+    <section class="intro">
+      <div>
+        <p class="eyebrow">Treasury control room</p>
+        <h2>Every claim accounted for.</h2>
+        <p>Log club expenses, verify each reference, and keep category budgets in view. Anything suspicious is held for review before it can affect the approved balance.</p>
+      </div>
+      <div class="date-pill" id="todayPill" aria-label="Today's date"></div>
+    </section>
+
+    <section class="metrics" aria-label="Budget summary">
+      <article class="metric" style="--metric-color:#087f78;--metric-tint:#e3f5f1">
+        <div class="metric-label"><span class="metric-icon"><svg viewBox="0 0 24 24" fill="none"><path d="M4 7.5h16M5.5 4h13A1.5 1.5 0 0 1 20 5.5v13a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18.5v-13A1.5 1.5 0 0 1 5.5 4Z" stroke="currentColor" stroke-width="1.7"/><path d="M15.5 14h2" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span>Total budget</div>
+        <div class="metric-value" id="totalBudget">—</div><div class="metric-note">Across all active categories</div>
+      </article>
+      <article class="metric" style="--metric-color:#386fbd;--metric-tint:#eaf2ff">
+        <div class="metric-label"><span class="metric-icon"><svg viewBox="0 0 24 24" fill="none"><path d="m5 12.5 4.2 4.2L19 7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.6"/></svg></span>Approved spend</div>
+        <div class="metric-value" id="approvedSpend">—</div><div class="metric-note">Exact amounts cleared for payment</div>
+      </article>
+      <article class="metric" style="--metric-color:#08755d;--metric-tint:#e5f6ef">
+        <div class="metric-label"><span class="metric-icon"><svg viewBox="0 0 24 24" fill="none"><path d="M12 3v18M17.5 7.2c0-1.7-1.7-3-4.1-3h-2.1C9 4.2 7.4 5.5 7.4 7.2c0 1.9 1.4 2.6 4.6 3.4 3.1.8 4.6 1.6 4.6 3.6 0 1.8-1.8 3.4-4.4 3.4h-.9c-2.5 0-4.5-1.4-4.5-3.4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg></span>Budget remaining</div>
+        <div class="metric-value" id="budgetRemaining">—</div><div class="metric-note">Total budget less approved spend</div>
+      </article>
+      <article class="metric" style="--metric-color:#a45d08;--metric-tint:#fff3dc">
+        <div class="metric-label"><span class="metric-icon"><svg viewBox="0 0 24 24" fill="none"><path d="M12 3.5 21 20H3l9-16.5Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M12 9v4.5m0 3h.01" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg></span>Claims in review</div>
+        <div class="metric-value" id="reviewCount">—</div><div class="metric-note" id="reviewNote">Quarantined from the approved balance</div>
+      </article>
+    </section>
+
+    <section class="dashboard">
+      <article class="card">
+        <div class="card-head">
+          <div class="card-title-row"><h3 class="card-title"><span class="title-icon"><svg viewBox="0 0 24 24" fill="none"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.5"/></svg></span>New transaction</h3></div>
+          <p class="card-subtitle">Submitted claims are checked instantly. Suspicious ones go straight to review.</p>
+        </div>
+        <div class="card-body">
+          <form id="transactionForm" autocomplete="off">
+            <div class="field"><label for="reference">Reference ID</label><input id="reference" name="reference" required maxlength="64" placeholder="e.g. UPI-2048-091" /></div>
+            <div class="two-cols">
+              <div class="field"><label for="claimDate">Transaction date</label><input id="claimDate" name="date" type="date" required /></div>
+              <div class="field"><label for="amount">Amount</label><div class="amount-wrap"><span class="amount-prefix">₹</span><input id="amount" name="amount" type="number" min="0.01" step="0.01" required placeholder="0.00" /></div></div>
+            </div>
+            <div class="field"><label for="description">Merchant / purpose</label><input id="description" name="description" required maxlength="90" placeholder="What was this expense for?" /></div>
+            <div class="field"><label for="category">Category</label><select id="category" name="category" required></select></div>
+            <button class="primary-button" type="submit">Run audit &amp; add claim</button>
+            <p class="helper">A held claim does not reduce the available balance until a reviewer clears it.</p>
+          </form>
+          <div class="split-rule"></div>
+          <div class="secondary-actions">
+            <button class="secondary-button" type="button" id="importButton">Import transaction CSV</button>
+            <button class="secondary-button" type="button" id="templateButton">Get CSV template</button>
+            <input class="file-input" id="csvFile" type="file" accept=".csv,text/csv" />
+          </div>
+          <p class="helper">CSV columns: reference_id, date, description, category, amount.</p>
+        </div>
+      </article>
+
+      <article class="card">
+        <div class="card-head ledger-head">
+          <div class="card-title-row"><h3 class="card-title"><span class="title-icon"><svg viewBox="0 0 24 24" fill="none"><path d="M5 5h14M5 10h14M5 15h9M5 20h9" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><circle cx="18" cy="17" r="3.5" stroke="currentColor" stroke-width="1.6"/><path d="m20.5 19.5 1.5 1.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></span>Transaction ledger</h3></div>
+          <p class="card-subtitle">Approved totals update only after a claim passes review.</p>
+        </div>
+        <div class="ledger-toolbar">
+          <div class="tabs" role="tablist" aria-label="Transaction views">
+            <button class="tab active" id="allTab" role="tab" aria-selected="true" type="button">All claims</button>
+            <button class="tab" id="reviewTab" role="tab" aria-selected="false" type="button">Disputed / Review <span class="count" id="reviewBadge">0</span></button>
+          </div>
+          <label class="search-box"><span class="sr-only">Search claims</span><svg width="14" height="14" viewBox="0 0 24 24" fill="none"><circle cx="10.8" cy="10.8" r="6.4" stroke="currentColor" stroke-width="1.8"/><path d="m16 16 4.5 4.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><input id="search" type="search" placeholder="Search claims…" /></label>
+        </div>
+        <div id="ledgerPanel" class="ledger-panel">
+          <div class="table-wrap"><table><thead><tr><th>Claim</th><th>Date</th><th>Amount</th><th>Status</th><th></th></tr></thead><tbody id="transactionRows"></tbody></table><div id="ledgerEmpty" class="empty-state hidden"><svg width="33" height="33" viewBox="0 0 24 24" fill="none"><path d="M5 5h14v15H5zM8 9h8M8 12.5h8M8 16h4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg><strong>No claims match this view</strong><span>Try another search or add a transaction.</span></div></div>
+          <div class="ledger-footer"><span id="ledgerCount">0 claims</span><span>Local audit ledger</span></div>
+        </div>
+        <div id="reviewPanel" class="review-panel">
+          <div class="card-body"><div id="reviewList" class="review-list"></div><div id="reviewEmpty" class="empty-state hidden"><svg width="34" height="34" viewBox="0 0 24 24" fill="none"><path d="m5 12 4.2 4.2L19 6.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.5"/></svg><strong>Review vault is clear</strong><span>New suspicious claims will appear here.</span></div></div>
+          <div class="ledger-footer"><span id="vaultCount">0 claims quarantined</span><span>Held outside approved spend</span></div>
+        </div>
+      </article>
+
+      <article class="card budget-card">
+        <div class="card-head">
+          <div class="card-title-row"><h3 class="card-title"><span class="title-icon"><svg viewBox="0 0 24 24" fill="none"><path d="M4 19V5m0 14h16M8 16v-4m4 4V8m4 8v-6m4 6V4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></span>Category budgets</h3><span class="budget-total" id="categoryCount"></span></div>
+          <p class="card-subtitle">Approved spend vs. each category limit</p>
+        </div>
+        <div class="card-body">
+          <div class="budget-list" id="budgetList"></div>
+          <form class="category-form" id="categoryForm">
+            <input id="newCategory" required maxlength="28" placeholder="New category" aria-label="New category name" />
+            <input id="newLimit" type="number" min="0.01" step="0.01" required placeholder="Limit ₹" aria-label="Category budget limit" />
+            <button type="submit">Add</button>
+          </form>
+          <p class="budget-footnote">Over-limit claims are held automatically. Budget caps can be adjusted by adding a category with the same name.</p>
+        </div>
+      </article>
+    </section>
+
+    <footer class="footer"><span><strong>Zero Leak Budget Audit Radar</strong> · Deterministic rule checks, clear exceptions, auditable totals.</span><span id="savedIndicator">Saved on this device</span></footer>
+  </main>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    (() => {
+      "use strict";
+      const STORE_KEY = "zero-leak-budget-audit-radar-v1";
+      const DAY = new Date().toISOString().slice(0, 10);
+      const DEFAULT_BUDGETS = { Catering: 30000, Decor: 20000, Transport: 15000, Equipment: 25000, Miscellaneous: 10000 };
+      const clone = value => JSON.parse(JSON.stringify(value));
+      const defaultData = () => ({
+        budgets: clone(DEFAULT_BUDGETS),
+        transactions: [
+          { id: "demo-1", ref: "UPI-1207", date: "2026-12-03", description: "Welcome lunch · 48 guests", category: "Catering", amount: 12500, status: "approved", createdAt: "2026-12-03T09:00:00Z" },
+          { id: "demo-2", ref: "INV-2204", date: "2026-12-02", description: "Orientation banners", category: "Decor", amount: 8200, status: "approved", createdAt: "2026-12-02T10:00:00Z" },
+          { id: "demo-3", ref: "UPI-9813", date: "2026-12-04", description: "Volunteer shuttle", category: "Transport", amount: 3400, status: "approved", createdAt: "2026-12-04T08:00:00Z" },
+          { id: "demo-4", ref: "INV-8810", date: "2026-12-04", description: "Microphone rental", category: "Equipment", amount: 6800, status: "approved", createdAt: "2026-12-04T11:30:00Z" },
+          { id: "demo-5", ref: "UPI-1207", date: "2026-12-04", description: "A/V split-bill claim", category: "Catering", amount: 4800, status: "disputed", createdAt: "2026-12-04T14:00:00Z", reviewNote: "" },
+          { id: "demo-6", ref: "INV-0038", date: "2026-12-05", description: "Stage backdrop package", category: "Decor", amount: 14600, status: "disputed", createdAt: "2026-12-05T08:30:00Z", reviewNote: "" }
+        ]
+      });
+      let state = loadState();
+      let activeView = "all";
+      let toastTimer;
+
+      function loadState() {
+        try {
+          const raw = localStorage.getItem(STORE_KEY);
+          if (!raw) return defaultData();
+          const saved = JSON.parse(raw);
+          if (!saved || !saved.budgets || !Array.isArray(saved.transactions)) return defaultData();
+          return saved;
+        } catch (_) { return defaultData(); }
+      }
+      function saveState() {
+        try {
+          localStorage.setItem(STORE_KEY, JSON.stringify(state));
+          document.getElementById("savedIndicator").textContent = "Saved on this device · just now";
+        } catch (_) { document.getElementById("savedIndicator").textContent = "Storage unavailable · export a backup"; }
+      }
+      const money = n => new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 2 }).format(Number(n) || 0);
+      const shortMoney = n => {
+        const value = Number(n) || 0;
+        if (Math.abs(value) >= 100000) return `₹${(value / 100000).toFixed(value % 100000 === 0 ? 0 : 1)}L`;
+        if (Math.abs(value) >= 1000) return `₹${(value / 1000).toFixed(value % 1000 === 0 ? 0 : 1)}k`;
+        return money(value);
+      };
+      const esc = value => String(value ?? "").replace(/[&<>"']/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[char]));
+      const approvedTotal = () => state.transactions.filter(t => t.status === "approved").reduce((sum, t) => sum + Number(t.amount), 0);
+      const categorySpent = category => state.transactions.filter(t => t.status === "approved" && t.category === category).reduce((sum, t) => sum + Number(t.amount), 0);
+      const reviewItems = () => state.transactions.filter(t => t.status === "disputed");
+      const normalizedRef = value => String(value || "").trim().toLocaleUpperCase();
+      const dateLabel = value => {
+        if (!value) return "—";
+        const date = new Date(`${value}T00:00:00`);
+        return Number.isNaN(date.getTime()) ? value : new Intl.DateTimeFormat("en-IN", { day: "2-digit", month: "short", year: "numeric" }).format(date);
+      };
+      function flagsFor(tx) {
+        const flags = [];
+        const ref = normalizedRef(tx.ref);
+        const matches = state.transactions.filter(other => other.id !== tx.id && normalizedRef(other.ref) === ref);
+        if (matches.length) {
+          if (matches.some(other => other.date !== tx.date)) flags.push("Reference ID reused on a different date (date mismatch)");
+          else flags.push("Duplicate reference ID already appears in the ledger");
+        }
+        const limit = Number(state.budgets[tx.category]);
+        if (Number.isFinite(limit) && categorySpent(tx.category) + Number(tx.amount) > limit + 0.000001) {
+          flags.push(`Category budget limit exceeded: ${money(categorySpent(tx.category) + Number(tx.amount))} would exceed ${money(limit)}`);
+        }
+        return flags;
+      }
+      function toast(message, error = false) {
+        const el = document.getElementById("toast");
+        el.textContent = message;
+        el.classList.toggle("error", error);
+        el.classList.add("show");
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => el.classList.remove("show"), 3300);
+      }
+      function renderCategories() {
+        const names = Object.keys(state.budgets).sort((a, b) => a.localeCompare(b));
+        const select = document.getElementById("category");
+        const previous = select.value;
+        select.innerHTML = names.map(name => `<option value="${esc(name)}">${esc(name)}</option>`).join("");
+        if (names.includes(previous)) select.value = previous;
+        document.getElementById("categoryCount").textContent = `${names.length} categories`;
+        document.getElementById("budgetList").innerHTML = names.map(name => {
+          const limit = Number(state.budgets[name]) || 0;
+          const spent = categorySpent(name);
+          const rawPercent = limit > 0 ? spent / limit * 100 : (spent > 0 ? 100 : 0);
+          const barClass = rawPercent > 100 ? "over" : rawPercent >= 80 ? "warn" : "";
+          const remaining = limit - spent;
+          return `<div class="budget-item"><div class="budget-line"><span class="budget-name">${esc(name)}</span><span class="budget-value">${money(spent)} / ${money(limit)}</span></div><div class="progress-track" aria-label="${esc(name)} budget ${Math.round(rawPercent)} percent used"><div class="progress-fill ${barClass}" style="width:${Math.min(100, Math.max(0, rawPercent))}%"></div></div><div class="budget-subline"><span>${Math.min(100, Math.round(rawPercent))}% used</span><span class="${remaining < 0 ? "over-label" : ""}">${remaining < 0 ? `Over by ${money(Math.abs(remaining))}` : `${money(remaining)} left`}</span></div></div>`;
+        }).join("");
+      }
+      function renderMetrics() {
+        const total = Object.values(state.budgets).reduce((sum, value) => sum + Number(value || 0), 0);
+        const spent = approvedTotal();
+        const reviews = reviewItems();
+        setAnimatedText("totalBudget", shortMoney(total));
+        setAnimatedText("approvedSpend", shortMoney(spent));
+        setAnimatedText("budgetRemaining", shortMoney(total - spent));
+        setAnimatedText("reviewCount", String(reviews.length));
+        setAnimatedText("reviewBadge", String(reviews.length));
+        document.getElementById("reviewNote").textContent = reviews.length ? `${money(reviews.reduce((sum, t) => sum + Number(t.amount), 0))} quarantined from approved spend` : "Quarantined from the approved balance";
+      }
+      function setAnimatedText(id, value) {
+        const element = document.getElementById(id);
+        if (element.textContent === value) return;
+        element.textContent = value;
+        element.classList.remove("value-pop");
+        void element.offsetWidth;
+        element.classList.add("value-pop");
+      }
+      function renderLedger() {
+        const search = document.getElementById("search").value.trim().toLocaleLowerCase();
+        let rows = [...state.transactions].sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
+        if (activeView === "review") rows = rows.filter(t => t.status === "disputed");
+        if (search) rows = rows.filter(t => [t.ref, t.description, t.category, t.date, t.status].some(value => String(value || "").toLocaleLowerCase().includes(search)));
+        const tbody = document.getElementById("transactionRows");
+        tbody.innerHTML = rows.map(tx => {
+          const statusLabels = { approved: ["Approved", "approved"], pending: ["Pending", "pending"], disputed: ["In review", "disputed"], rejected: ["Rejected", "rejected"] };
+          const [label, cls] = statusLabels[tx.status] || ["Pending", "pending"];
+          const action = tx.status === "disputed" ? `<button class="row-action" data-open-review="${esc(tx.id)}" type="button">Review</button>` : tx.status === "pending" ? `<button class="row-action" data-approve="${esc(tx.id)}" type="button">Approve</button>` : "";
+          return `<tr><td><div class="claim-main" title="${esc(tx.description)}">${esc(tx.description)}</div><div class="claim-meta">${esc(tx.ref)} · ${esc(tx.category)}</div></td><td>${esc(dateLabel(tx.date))}</td><td class="amount-cell">${money(tx.amount)}</td><td><span class="status status-${cls}">${label}</span></td><td>${action}</td></tr>`;
+        }).join("");
+        document.getElementById("ledgerEmpty").classList.toggle("hidden", rows.length !== 0);
+        document.getElementById("ledgerCount").textContent = `${rows.length} ${rows.length === 1 ? "claim" : "claims"}`;
+        document.getElementById("vaultCount").textContent = `${reviewItems().length} ${reviewItems().length === 1 ? "claim quarantined" : "claims quarantined"}`;
+      }
+      function renderReviews() {
+        const items = reviewItems().sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
+        const list = document.getElementById("reviewList");
+        list.innerHTML = items.map(tx => {
+          const flags = flagsFor(tx);
+          const blocksApproval = flags.some(flag => flag.startsWith("Category budget limit exceeded"));
+          const lines = flags.length ? flags : ["Flag cleared after budget or ledger update. Add a reviewer note before approval."];
+          return `<section class="review-item" data-review-card="${esc(tx.id)}"><div class="review-top"><div><div class="review-title">${esc(tx.description)}</div><div class="review-meta">${esc(tx.ref)} · ${esc(tx.category)} · ${esc(dateLabel(tx.date))}</div></div><div class="review-amount">${money(tx.amount)}</div></div><ul class="flag-list">${lines.map(flag => `<li>${esc(flag)}</li>`).join("")}</ul><label class="sr-only" for="note-${esc(tx.id)}">Reviewer note or rejection reason</label><textarea class="review-note" id="note-${esc(tx.id)}" data-review-note="${esc(tx.id)}" rows="2" placeholder="Required: add a reviewer note or rejection reason">${esc(tx.reviewNote || "")}</textarea><div class="review-actions"><button class="approve-button" data-resolve="${esc(tx.id)}" type="button" ${blocksApproval ? "disabled" : ""}>Approve reviewed claim</button><button class="reject-button" data-reject="${esc(tx.id)}" type="button">Reject claim</button></div>${blocksApproval ? `<p class="review-help">Approval is locked while this category would exceed its budget. Adjust the category limit or reject the claim.</p>` : `<p class="review-help">Approval requires a note. Duplicate-reference exceptions are recorded with the approved claim.</p>`}</section>`;
+        }).join("");
+        document.getElementById("reviewEmpty").classList.toggle("hidden", items.length !== 0);
+      }
+      function render() { renderCategories(); renderMetrics(); renderLedger(); renderReviews(); }
+      function makeId() { return globalThis.crypto && crypto.randomUUID ? crypto.randomUUID() : `claim-${Date.now()}-${Math.random().toString(16).slice(2)}`; }
+      function createClaim(fields) {
+        const tx = { id: makeId(), ref: String(fields.ref).trim(), date: String(fields.date), description: String(fields.description).trim(), category: String(fields.category), amount: Math.round(Number(fields.amount) * 100) / 100, status: "pending", createdAt: new Date().toISOString(), reviewNote: "" };
+        state.transactions.push(tx);
+        const flags = flagsFor(tx);
+        if (flags.length) { tx.status = "disputed"; tx.detectedFlags = flags; }
+        return { tx, flags };
+      }
+      function approvePending(id) {
+        const tx = state.transactions.find(item => item.id === id && item.status === "pending");
+        if (!tx) return;
+        const flags = flagsFor(tx);
+        if (flags.length) {
+          tx.status = "disputed";
+          tx.detectedFlags = flags;
+          saveState(); render(); setActiveView("review");
+          toast("A new check found a risk. The claim is quarantined for review.", true);
+          return;
+        }
+        tx.status = "approved"; tx.approvedAt = new Date().toISOString();
+        saveState(); render(); toast(`${money(tx.amount)} approved and added to category spend.`);
+      }
+      function noteFor(id) { return document.querySelector(`[data-review-note="${CSS.escape(id)}"]`)?.value.trim() || ""; }
+      function resolveReview(id) {
+        const tx = state.transactions.find(item => item.id === id && item.status === "disputed");
+        if (!tx) return;
+        const note = noteFor(id);
+        if (!note) { toast("Add a reviewer note before approving this claim.", true); return; }
+        const flags = flagsFor(tx);
+        if (flags.some(flag => flag.startsWith("Category budget limit exceeded"))) { toast("Approval is locked: this claim would exceed its category budget.", true); return; }
+        tx.status = "approved"; tx.reviewNote = note; tx.approvedAt = new Date().toISOString(); tx.reviewResolution = "Approved after review";
+        saveState(); render(); toast("Reviewed claim approved. Its exact amount is now included in the balance.");
+      }
+      function rejectClaim(id) {
+        const tx = state.transactions.find(item => item.id === id && ["disputed", "pending"].includes(item.status));
+        if (!tx) return;
+        const note = tx.status === "disputed" ? noteFor(id) : window.prompt("Enter the rejection reason:", "");
+        if (!note || !note.trim()) { toast("Add a rejection reason to record this decision.", true); return; }
+        tx.status = "rejected"; tx.reviewNote = note.trim(); tx.rejectedAt = new Date().toISOString();
+        saveState(); render(); toast("Claim rejected with the reason saved in the audit record.");
+      }
+      function setActiveView(view) {
+        activeView = view;
+        document.getElementById("allTab").classList.toggle("active", view === "all");
+        document.getElementById("reviewTab").classList.toggle("active", view === "review");
+        document.getElementById("allTab").setAttribute("aria-selected", String(view === "all"));
+        document.getElementById("reviewTab").setAttribute("aria-selected", String(view === "review"));
+        document.getElementById("ledgerPanel").classList.toggle("hidden", view !== "all");
+        document.getElementById("reviewPanel").classList.toggle("active", view === "review");
+        renderLedger(); renderReviews();
+      }
+      function parseCsv(text) {
+        const rows = []; let row = []; let field = ""; let quoted = false;
+        for (let i = 0; i < text.length; i++) {
+          const ch = text[i];
+          if (quoted) { if (ch === '"' && text[i + 1] === '"') { field += '"'; i++; } else if (ch === '"') quoted = false; else field += ch; }
+          else if (ch === '"') quoted = true;
+          else if (ch === ",") { row.push(field); field = ""; }
+          else if (ch === "\n") { row.push(field); rows.push(row); row = []; field = ""; }
+          else if (ch !== "\r") field += ch;
+        }
+        if (field.length || row.length) { row.push(field); rows.push(row); }
+        return rows.filter(r => r.some(cell => String(cell).trim()));
+      }
+      function importCsv(text) {
+        const rows = parseCsv(text);
+        if (rows.length < 2) { toast("The CSV needs a header row and at least one transaction.", true); return; }
+        const keys = rows[0].map(x => x.trim().toLocaleLowerCase().replace(/[ -]+/g, "_"));
+        const indexOf = names => keys.findIndex(key => names.includes(key));
+        const columns = { ref: indexOf(["reference_id", "reference", "ref", "upi_reference"]), date: indexOf(["date", "transaction_date"]), description: indexOf(["description", "merchant", "purpose", "payee"]), category: indexOf(["category"]), amount: indexOf(["amount", "value"]) };
+        if (Object.values(columns).some(i => i < 0)) { toast("Missing CSV columns. Use the provided template headers.", true); return; }
+        let imported = 0; let invalid = 0;
+        for (const row of rows.slice(1)) {
+          const data = Object.fromEntries(Object.entries(columns).map(([key, i]) => [key, String(row[i] ?? "").trim()]));
+          const amount = Number(data.amount.replace(/[₹,\s]/g, ""));
+          if (!data.ref || !data.date || !data.description || !data.category || !Number.isFinite(amount) || amount <= 0 || !/^\d{4}-\d{2}-\d{2}$/.test(data.date)) { invalid++; continue; }
+          if (!Object.hasOwn(state.budgets, data.category)) state.budgets[data.category] = 10000;
+          createClaim({ ...data, amount }); imported++;
+        }
+        if (imported) { saveState(); render(); toast(`${imported} claim${imported === 1 ? "" : "s"} imported${invalid ? ` · ${invalid} row${invalid === 1 ? "" : "s"} skipped` : ""}.`); }
+        else toast("No valid transaction rows found in the CSV.", true);
+      }
+      function download(filename, content, type) {
+        const blob = new Blob([content], { type }); const url = URL.createObjectURL(blob); const link = document.createElement("a");
+        link.href = url; link.download = filename; document.body.appendChild(link); link.click(); link.remove(); URL.revokeObjectURL(url);
+      }
+      function csvCell(value) { const raw = String(value ?? ""); return /[",\r\n]/.test(raw) ? `"${raw.replace(/"/g, '""')}"` : raw; }
+      function exportCsv() {
+        const header = ["reference_id", "date", "description", "category", "amount", "status", "review_note"];
+        const lines = [header, ...state.transactions.map(tx => [tx.ref, tx.date, tx.description, tx.category, Number(tx.amount).toFixed(2), tx.status, tx.reviewNote || ""])].map(row => row.map(csvCell).join(","));
+        download("zero-leak-audit-ledger.csv", "\uFEFF" + lines.join("\r\n"), "text/csv;charset=utf-8");
+        toast("Audit ledger exported as CSV.");
+      }
+      function addCategory(name, amount) {
+        const trimmed = name.trim();
+        if (!trimmed || !Number.isFinite(amount) || amount <= 0) { toast("Enter a category name and a positive budget limit.", true); return; }
+        const existing = Object.keys(state.budgets).find(key => key.toLocaleLowerCase() === trimmed.toLocaleLowerCase());
+        if (existing) { state.budgets[existing] = Math.round(amount * 100) / 100; toast(`${existing} limit updated. Any over-limit claims remain held.`); }
+        else { state.budgets[trimmed] = Math.round(amount * 100) / 100; toast(`${trimmed} category added.`); }
+        saveState(); render();
+      }
+
+      document.getElementById("todayPill").innerHTML = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none"><rect x="3.5" y="5" width="17" height="16" rx="2" stroke="currentColor" stroke-width="1.6"/><path d="M7.5 3.5v3M16.5 3.5v3M3.5 9.5h17" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>${esc(dateLabel(DAY))}`;
+      document.getElementById("claimDate").value = DAY;
+      document.getElementById("transactionForm").addEventListener("submit", event => {
+        event.preventDefault();
+        const form = new FormData(event.currentTarget);
+        const amount = Number(form.get("amount"));
+        if (!Number.isFinite(amount) || amount <= 0) { toast("Enter an amount greater than zero.", true); return; }
+        const { tx, flags } = createClaim({ ref: form.get("reference"), date: form.get("date"), description: form.get("description"), category: form.get("category"), amount });
+        event.currentTarget.reset(); document.getElementById("claimDate").value = DAY;
+        saveState(); render();
+        if (flags.length) { setActiveView("review"); toast(`Claim held: ${flags.join(" · ")}`, true); }
+        else toast(`${tx.ref} passed the first checks and is ready for approval.`);
+      });
+      document.getElementById("categoryForm").addEventListener("submit", event => { event.preventDefault(); addCategory(document.getElementById("newCategory").value, Number(document.getElementById("newLimit").value)); event.currentTarget.reset(); });
+      document.getElementById("allTab").addEventListener("click", () => setActiveView("all"));
+      document.getElementById("reviewTab").addEventListener("click", () => setActiveView("review"));
+      document.getElementById("search").addEventListener("input", renderLedger);
+      document.getElementById("transactionRows").addEventListener("click", event => {
+        const approve = event.target.closest("[data-approve]"); const openReview = event.target.closest("[data-open-review]");
+        if (approve) approvePending(approve.dataset.approve);
+        if (openReview) setActiveView("review");
+      });
+      document.getElementById("reviewList").addEventListener("click", event => {
+        const resolve = event.target.closest("[data-resolve]"); const reject = event.target.closest("[data-reject]");
+        if (resolve) resolveReview(resolve.dataset.resolve);
+        if (reject) rejectClaim(reject.dataset.reject);
+      });
+      document.getElementById("importButton").addEventListener("click", () => document.getElementById("csvFile").click());
+      document.getElementById("csvFile").addEventListener("change", async event => {
+        const file = event.target.files?.[0]; if (!file) return;
+        try { importCsv(await file.text()); } catch (_) { toast("Could not read that CSV file.", true); }
+        event.target.value = "";
+      });
+      document.getElementById("templateButton").addEventListener("click", () => download("zero-leak-transaction-template.csv", "reference_id,date,description,category,amount\nUPI-2048-091,2026-12-05,Club supplies,Miscellaneous,1250.00\n", "text/csv;charset=utf-8"));
+      document.getElementById("exportButton").addEventListener("click", exportCsv);
+      document.getElementById("resetButton").addEventListener("click", () => {
+        if (!window.confirm("Reset this device to the original demo ledger? Your locally saved changes will be removed.")) return;
+        state = defaultData(); saveState(); render(); setActiveView("all"); toast("Demo ledger restored.");
+      });
+      render();
+    })();
+  </script>
+</body>
+</html>
